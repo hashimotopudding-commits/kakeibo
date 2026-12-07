@@ -222,7 +222,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #fff;
       <div class="pnav"><button class="ib chev" id="cPrev" aria-label="前の月">‹</button><div class="pbox"><b id="cLabel" class="num"></b><small id="cRange"></small></div><button class="ib chev" id="cNext" aria-label="次の月">›</button></div>
       <div class="calhead"><div>日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div>土</div></div>
       <div class="cal" id="cal"></div>
-      <div class="sum"><div><span>収入</span><b class="num i" id="cIn"></b></div><div><span>支出</span><b class="num o" id="cOut"></b></div><div><span>合計</span><b class="num" id="cBal"></b></div></div>
+      <div class="sum"><div><span>収入</span><b class="num i" id="cIn"></b></div><div><span>支出</span><b class="num o" id="cOut"></b></div><div><span id="cBalL">合計</span><b class="num" id="cBal"></b></div></div>
       <div class="carry" id="cCarry" hidden></div>
       <div class="budget" id="cBud" hidden></div>
       <div id="dayList"></div>
@@ -518,8 +518,9 @@ function renderCal(){const[y,m]=cur.split("-").map(Number),dn=daysIn(cur),wd=new
   for(let k=0;k<rows*7;k++){const d=new Date(y,m-1,1-wd+k),s=ymd(d),inM=d.getMonth()===m-1,t=by[s],dw=d.getDay();
     h+='<button class="day'+(inM?"":" off")+(dw===0?" sun":dw===6?" sat":"")+(s===td?" today":"")+(s===selDay?" sel":"")+'" data-d="'+s+'"><span class="d num">'+d.getDate()+"</span>"+(inM&&t?'<span class="num">'+(t.i?'<span class="v in">'+n0(t.i)+"</span><br>":"")+(t.o?'<span class="v">'+n0(t.o)+"</span>":"")+"</span>":"<span></span>")+"</button>"}
   $("#cal").innerHTML=h;
-  const T=totalsOf(items);$("#cIn").innerHTML=yen(T.i);$("#cOut").innerHTML=yen(T.o);$("#cBal").innerHTML=yen(T.i-T.o);$("#cBal").className="num "+(T.i-T.o<0?"o":"i");
-  showCarry($("#cCarry"),cur,T.i-T.o);
+  const T=totalsOf(items);$("#cIn").innerHTML=yen(T.i);$("#cOut").innerHTML=yen(T.o);{const net=T.i-T.o,c=carryIn(cur),tot=c===null?net:c+net;
+  $("#cBal").innerHTML=yen(tot);$("#cBal").className="num "+(tot<0?"o":"i");$("#cBalL").textContent=c===null?"合計":"繰越込み合計";
+  showCarry($("#cCarry"),cur,net,true)}
   const b=+S.settings.budget||0;$("#cBud").hidden=!b;if(b){const p=T.o/b;$("#cBud").innerHTML="予算 "+n0(b)+"円・"+(p>1?n0(T.o-b)+"円オーバー":"残り "+n0(b-T.o)+"円")+'<div class="bar"><div style="width:'+Math.min(100,p*100)+'%"></div></div>'}
   let list=items.slice();if(selDay)list=list.filter(e=>e.date===selDay);
   list.sort((a,b)=>b.date.localeCompare(a.date)||(b.t||0)-(a.t||0));
@@ -533,8 +534,10 @@ $("#cPrev").onclick=()=>{cur=addM(cur,-1);selDay=null;render()};$("#cNext").oncl
 const carryOn=()=>!!(S.settings.carry&&S.settings.carry.on&&/^\d{4}-\d\d$/.test(S.settings.carry.from||""));
 function carryIn(ym){if(!carryOn())return null;const f=S.settings.carry.from;if(ym<f)return null;let s=0;
   for(let m=f;m<ym;m=addM(m,1)){const M=S.months[m];if(M)for(const e of M.items)s+=e.type==="in"?e.amt:-e.amt}return s}
-function showCarry(el,ym,net){const c=carryIn(ym);el.hidden=c===null;if(c===null)return;
-  el.innerHTML='<span>前月からの繰越<b class="num '+(c<0?"o":"i")+'">'+yen(c)+'</b></span><span>繰越込み<b class="num '+(c+net<0?"o":"i")+'">'+yen(c+net)+"</b></span>"}
+function showCarry(el,ym,net,inTotal){const c=carryIn(ym);el.hidden=c===null;if(c===null)return;
+  el.innerHTML='<span>前月からの繰越<b class="num '+(c<0?"o":"i")+'">'+yen(c)+"</b></span>"+(inTotal
+    ?'<span>今月の収支<b class="num '+(net<0?"o":"i")+'">'+yen(net)+"</b></span>"
+    :'<span>繰越込み<b class="num '+(c+net<0?"o":"i")+'">'+yen(c+net)+"</b></span>")}
 function fillCarry(){const ks=Object.keys(S.months).filter(k=>S.months[k].items.length).sort(),now=ymOf(new Date());
   let m=ks[0]&&ks[0]<now?ks[0]:addM(now,-12);const opts=[];while(m<=addM(now,1)){opts.push(m);m=addM(m,1)}
   const sel=(S.settings.carry&&S.settings.carry.from)||now;if(!opts.includes(sel))opts.push(sel);opts.sort();
