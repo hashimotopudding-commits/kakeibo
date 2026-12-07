@@ -101,6 +101,9 @@ main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .sum2 .bot b{font-size:clamp(26px,8vw,34px);margin-left:10px}
 .o{color:var(--out)}.i{color:var(--in)}
 .budget{margin:-6px 16px 14px;font-size:14px;color:var(--sub)}
+.carry{margin:-6px 16px 14px;background:var(--panel);border-radius:8px;padding:10px 14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:14px}
+.carry b{font-size:17px;margin-left:6px}
+.field select{appearance:auto}
 .budget .bar{height:6px;background:#3a3a3a;border-radius:3px;margin-top:4px;overflow:hidden}
 .budget .bar div{height:100%;background:var(--out)}
 .dh{display:flex;justify-content:space-between;background:var(--bar);padding:8px 16px;font-weight:700;font-size:17px}
@@ -220,6 +223,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #fff;
       <div class="calhead"><div>日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div>土</div></div>
       <div class="cal" id="cal"></div>
       <div class="sum"><div><span>収入</span><b class="num i" id="cIn"></b></div><div><span>支出</span><b class="num o" id="cOut"></b></div><div><span>合計</span><b class="num" id="cBal"></b></div></div>
+      <div class="carry" id="cCarry" hidden></div>
       <div class="budget" id="cBud" hidden></div>
       <div id="dayList"></div>
     </section>
@@ -228,6 +232,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #fff;
       <div class="tabs dark" id="rMode"><button data-t="m">月間</button><button data-t="y">年間</button></div>
       <div class="pnav"><button class="ib chev" id="rPrev" aria-label="前へ">‹</button><div class="pbox"><b id="rLabel" class="num"></b><small id="rRange"></small></div><button class="ib chev" id="rNext" aria-label="次へ">›</button></div>
       <div class="sum2"><div class="top"><div><span>支出</span><b class="num o" id="rOut"></b></div><div><span>収入</span><b class="num i" id="rIn"></b></div></div><div class="bot">収支<b class="num" id="rBal"></b></div></div>
+      <div class="carry" id="rCarry" hidden></div>
       <div id="yWrap" hidden><div class="ycols" id="ycols"></div><div class="ylab" id="ylab"></div><div style="height:16px"></div></div>
       <div class="tabs dark blue" id="rType"><button data-t="out">支出</button><button data-t="in">収入</button></div>
       <div class="fig" id="donutFig"><svg id="donut" role="img" aria-label="カテゴリー別の割合"></svg></div>
@@ -249,6 +254,10 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #fff;
         <h2>カテゴリー</h2><button class="btn" id="openCats">カテゴリーを編集する</button>
         <h2>月の予算</h2>
         <div class="field"><label for="budget">支出の予算（円）。0にするとカレンダーに表示しません</label><input id="budget" class="num" inputmode="numeric" placeholder="例 150000"></div>
+        <h2>繰越</h2>
+        <p class="note">毎月の過不足（収入−支出）を自動で翌月に繰り越します。カレンダーと月間レポートに「前月からの繰越」と「繰越込み」の金額が出ます。繰越用の明細を手で入力する必要はありません。</p>
+        <label class="chk"><input type="checkbox" id="carryOn">過不足を翌月に繰り越す</label>
+        <div class="field"><label for="carryFrom">繰越を始める月（この月は繰越0円から始まります）</label><select id="carryFrom"></select></div>
         <h2>バックアップ（CSV）</h2>
         <p class="note">自動保存とは別に、全データをCSVで手元に残せます。列は「日付,種別,カテゴリ,金額,メモ」です。</p>
         <div class="acts"><button class="btn" id="dl" hidden>CSVを保存</button><button class="btn" id="cp">CSVをコピー</button></div>
@@ -508,6 +517,7 @@ function renderCal(){const[y,m]=cur.split("-").map(Number),dn=daysIn(cur),wd=new
     h+='<button class="day'+(inM?"":" off")+(dw===0?" sun":dw===6?" sat":"")+(s===td?" today":"")+(s===selDay?" sel":"")+'" data-d="'+s+'"><span class="d num">'+d.getDate()+"</span>"+(inM&&t?'<span class="num">'+(t.i?'<span class="v in">'+n0(t.i)+"</span><br>":"")+(t.o?'<span class="v">'+n0(t.o)+"</span>":"")+"</span>":"<span></span>")+"</button>"}
   $("#cal").innerHTML=h;
   const T=totalsOf(items);$("#cIn").innerHTML=yen(T.i);$("#cOut").innerHTML=yen(T.o);$("#cBal").innerHTML=yen(T.i-T.o);$("#cBal").className="num "+(T.i-T.o<0?"o":"i");
+  showCarry($("#cCarry"),cur,T.i-T.o);
   const b=+S.settings.budget||0;$("#cBud").hidden=!b;if(b){const p=T.o/b;$("#cBud").innerHTML="予算 "+n0(b)+"円・"+(p>1?n0(T.o-b)+"円オーバー":"残り "+n0(b-T.o)+"円")+'<div class="bar"><div style="width:'+Math.min(100,p*100)+'%"></div></div>'}
   let list=items.slice();if(selDay)list=list.filter(e=>e.date===selDay);
   list.sort((a,b)=>b.date.localeCompare(a.date)||(b.t||0)-(a.t||0));
@@ -516,6 +526,19 @@ function renderCal(){const[y,m]=cur.split("-").map(Number),dn=daysIn(cur),wd=new
 $("#cal").onclick=ev=>{const b=ev.target.closest(".day");if(!b)return;const s=b.dataset.d;if(s.slice(0,7)!==cur){cur=s.slice(0,7);selDay=s}else selDay=selDay===s?null:s;if(selDay&&!F.edit)F.date=selDay;render()};
 $("#dayList").addEventListener("click",ev=>{if(ev.target.closest("#allDays")){selDay=null;render()}if(ev.target.closest("#addHere")){if(selDay)F.date=selDay;go("input")}});
 $("#cPrev").onclick=()=>{cur=addM(cur,-1);selDay=null;render()};$("#cNext").onclick=()=>{cur=addM(cur,1);selDay=null;render()};
+
+/* ---------- carry-over ---------- */
+const carryOn=()=>!!(S.settings.carry&&S.settings.carry.on&&/^\d{4}-\d\d$/.test(S.settings.carry.from||""));
+function carryIn(ym){if(!carryOn())return null;const f=S.settings.carry.from;if(ym<f)return null;let s=0;
+  for(let m=f;m<ym;m=addM(m,1)){const M=S.months[m];if(M)for(const e of M.items)s+=e.type==="in"?e.amt:-e.amt}return s}
+function showCarry(el,ym,net){const c=carryIn(ym);el.hidden=c===null;if(c===null)return;
+  el.innerHTML='<span>前月からの繰越<b class="num '+(c<0?"o":"i")+'">'+yen(c)+'</b></span><span>繰越込み<b class="num '+(c+net<0?"o":"i")+'">'+yen(c+net)+"</b></span>"}
+function fillCarry(){const ks=Object.keys(S.months).filter(k=>S.months[k].items.length).sort(),now=ymOf(new Date());
+  let m=ks[0]&&ks[0]<now?ks[0]:addM(now,-12);const opts=[];while(m<=addM(now,1)){opts.push(m);m=addM(m,1)}
+  const sel=(S.settings.carry&&S.settings.carry.from)||now;if(!opts.includes(sel))opts.push(sel);opts.sort();
+  $("#carryFrom").innerHTML=opts.map(k=>'<option value="'+k+'"'+(k===sel?" selected":"")+">"+k.slice(0,4)+"年"+(+k.slice(5))+"月</option>").join("");
+  $("#carryOn").checked=carryOn();$("#carryFrom").disabled=!carryOn()}
+$("#carryOn").onchange=$("#carryFrom").onchange=()=>{S.settings.carry={on:$("#carryOn").checked,from:$("#carryFrom").value};persist("settings");fillCarry()};
 
 /* ---------- report ---------- */
 function scopeItems(){if(R.mode==="m")return month(R.ym).items;const out=[];for(let m=1;m<=12;m++){const k=R.y+"-"+pad(m);if(S.months[k])out.push(...S.months[k].items)}return out}
@@ -526,6 +549,7 @@ function renderReport(){
   else{$("#rLabel").textContent=R.y+"年";$("#rRange").textContent="(1月1日 - 12月31日)"}
   const items=scopeItems(),T=totalsOf(items);
   $("#rOut").innerHTML=yen(-T.o);$("#rIn").innerHTML=yen(T.i,true);$("#rBal").innerHTML=yen(T.i-T.o);
+  if(R.mode==="m")showCarry($("#rCarry"),R.ym,T.i-T.o);else $("#rCarry").hidden=true;
   $("#yWrap").hidden=R.mode!=="y";
   if(R.mode==="y"){const ms=Array.from({length:12},(_,k)=>totalsOf(S.months[R.y+"-"+pad(k+1)]?.items||[])),top=Math.max(1,...ms.map(t=>Math.max(t.o,t.i)));
     $("#ycols").innerHTML=ms.map((t,k)=>'<div title="'+(k+1)+'月"><i style="height:'+(t.o/top*100)+'%;background:var(--out)"></i><i style="height:'+(t.i/top*100)+'%;background:var(--in)"></i></div>').join("");
@@ -632,7 +656,7 @@ function render(){
   $("#srchBtn").hidden=!(view==="calendar"||view==="report");
   document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on",a.dataset.v===view));
   Object.keys(TITLES).forEach(v=>$("#v-"+v).hidden=v!==view);
-  if(view==="input")renderInput();if(view==="calendar")renderCal();if(view==="report")renderReport();if(view==="fixed")renderTpls();
+  if(view==="input")renderInput();if(view==="calendar")renderCal();if(view==="report")renderReport();if(view==="fixed")renderTpls();if(view==="more")fillCarry();
   if(!$("#kBack").hidden)renderK()}
 function go(v){kClose();view=TITLES[v]?v:"input";try{history.replaceState(null,"","#"+view)}catch(e){}render();$("#main").scrollTop=0}
 document.querySelector("nav").addEventListener("click",ev=>{const a=ev.target.closest("a");if(!a)return;ev.preventDefault();if(F.edit&&a.dataset.v!=="input"){F.edit=null;clearForm();F.date=todayStr()}go(a.dataset.v)});
@@ -664,7 +688,10 @@ function importJson(o){if(!o||o.app!=="kakeibo"||!o.months||typeof o.months!=="o
   if(Array.isArray(o.tpls))for(const t of o.tpls)if(t&&typeof t.id==="string"&&+t.amt>0&&!S.tpls.some(x=>x.id===t.id)){S.tpls.push(t);tn++}
   if(tn)persist("tpls");
   if(okCats(o.cats)){S.cats={out:o.cats.out,in:o.cats.in};persist("cats")}
-  if(o.settings&&+o.settings.budget>0&&!(+S.settings.budget>0)){S.settings.budget=+o.settings.budget;persist("settings");$("#budget").value=S.settings.budget.toLocaleString("ja-JP")}
+  let st=false;
+  if(o.settings&&+o.settings.budget>0&&!(+S.settings.budget>0)){S.settings.budget=+o.settings.budget;st=true;$("#budget").value=S.settings.budget.toLocaleString("ja-JP")}
+  if(o.settings&&o.settings.carry&&/^\d{4}-\d\d$/.test(o.settings.carry.from||"")){S.settings.carry={on:!!o.settings.carry.on,from:o.settings.carry.from};st=true}
+  if(st)persist("settings");
   applyTpls();return{n,dup,tn}}
 function parseCSV(t){const out=[];let row=[],f="",q=false;for(let i=0;i<t.length;i++){const c=t[i];
   if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
