@@ -385,6 +385,9 @@ const mdate=s=>{const d=pd(s);return(d.getMonth()+1)+"月"+d.getDate()+"日 ("+W
 let S={months:{},tpls:[],settings:{budget:0}};
 try{const c=JSON.parse(localStorage.getItem(KEY)||"null");if(c&&c.months)S=Object.assign(S,c)}catch(e){}
 const okCats=c=>c&&Array.isArray(c.out)&&Array.isArray(c.in)&&c.out.length>0&&c.in.length>0;
+// accepts both [[name,color,icon]] and [{n,c,i}] (cloud format) and returns [[name,color,icon]]
+const normCats=c=>{if(!c||typeof c!=="object")return c;const f=L=>(Array.isArray(L)?L:[]).map(o=>Array.isArray(o)?o:(o&&typeof o==="object"?(o.i?[String(o.n??""),o.c||"",o.i]:[String(o.n??""),o.c||""]):null)).filter(x=>x&&typeof x[0]==="string"&&x[0]);return{out:f(c.out),in:f(c.in)}};
+S.cats=normCats(S.cats);
 if(!okCats(S.cats))S.cats=JSON.parse(JSON.stringify(DEF_CATS));
 const month=ym=>S.months[ym]||(S.months[ym]={items:[],skipped:[]});
 let view="input",cur=ymOf(new Date()),selDay=null,uref=null,ready=false,undoFn=null,toastT=0;
@@ -686,7 +689,7 @@ function importJson(o){if(!o||o.app!=="kakeibo"||!o.months||typeof o.months!=="o
     if(ch)saveMonth(ym)}
   if(Array.isArray(o.tpls))for(const t of o.tpls)if(t&&typeof t.id==="string"&&+t.amt>0&&!S.tpls.some(x=>x.id===t.id)){S.tpls.push(t);tn++}
   if(tn)persist("tpls");
-  if(okCats(o.cats)){S.cats={out:o.cats.out,in:o.cats.in};persist("cats")}
+  {const cv=normCats(o.cats);if(okCats(cv)){S.cats=cv;persist("cats")}}
   let st=false;
   if(o.settings&&+o.settings.budget>0&&!(+S.settings.budget>0)){S.settings.budget=+o.settings.budget;st=true;$("#budget").value=S.settings.budget.toLocaleString("ja-JP")}
   if(o.settings&&o.settings.carry&&/^\d{4}-\d\d$/.test(o.settings.carry.from||"")){S.settings.carry={on:!!o.settings.carry.on,from:o.settings.carry.from};st=true}
@@ -735,7 +738,7 @@ function attach(ref,onFail){uref=ref;let first=true;
     const seen=new Set(),pend=new Set(S.pend||[]);
     for(const d of snap.docs){const k=d.id,w=W[k];seen.add(k);if(pend.has(k)||(w&&(w.busy||w.dirty)))continue;const v=JSON.parse(JSON.stringify(d.data()||{}));
       if(k==="tpls")S.tpls=Array.isArray(v.items)?v.items:[];
-      else if(k==="cats"){if(okCats(v))S.cats={out:v.out,in:v.in}}
+      else if(k==="cats"){const cv=normCats(v);if(okCats(cv))S.cats=cv}
       else if(k==="settings"){S.settings=Object.assign({budget:0},v);if(document.activeElement!==$("#budget"))$("#budget").value=S.settings.budget?(+S.settings.budget).toLocaleString("ja-JP"):""}
       else if(k.startsWith("m-"))S.months[k.slice(2)]={items:Array.isArray(v.items)?v.items:[],skipped:Array.isArray(v.skipped)?v.skipped:[]}}
     if(!snap.metadata.fromCache&&first){first=false;clearTimeout(timer);ready=true;
@@ -784,9 +787,8 @@ async function bootFirebase(){
     const col=Fs.collection(fs,"users",u.uid,"docs");let n=0;
     // Firestore cannot store arrays inside arrays: categories are saved as lists of objects
     const encL=L=>(L||[]).map(x=>Object.assign({n:x[0],c:x[1]||""},x[2]?{i:x[2]}:{}));
-    const decL=L=>(L||[]).map(o=>o&&typeof o==="object"&&!Array.isArray(o)?(o.i?[o.n,o.c,o.i]:[o.n,o.c]):o);
     const enc=(k,v)=>k==="cats"?{fmt:2,out:encL(v.out),in:encL(v.in)}:v;
-    const dec=(k,v)=>k==="cats"&&v&&v.fmt===2?{out:decL(v.out),in:decL(v.in)}:v;
+    const dec=(k,v)=>k==="cats"?normCats(v):v;
     const fail=e=>{setSync("err","保存失敗（端末には保存）");console.error(e)};
     attach({idle:()=>n===0,
       put:(k,v)=>{n++;if(navigator.onLine)setSync("saving","保存中");else offline();
