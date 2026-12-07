@@ -742,7 +742,7 @@ function attach(ref,onFail){uref=ref;let first=true;
       S.pend=[];pend.forEach(k=>persist(k));
       Object.keys(S.months).forEach(m=>{if(!seen.has("m-"+m)&&!pend.has("m-"+m)&&S.months[m].items.length)saveMonth(m)});
       if(!seen.has("tpls")&&!pend.has("tpls")&&S.tpls.length)persist("tpls");
-      if(!seen.has("cats")&&!pend.has("cats"))persist("cats");
+      if(!seen.has("cats")&&!pend.has("cats")&&JSON.stringify(S.cats)!==JSON.stringify(DEF_CATS))persist("cats");
       applyTpls();if(idle())setSync("","保存済み")}
     cache();render()
   },err=>{clearTimeout(timer);ready=true;uref=null;applyTpls();render();setSync("local","端末に保存");if(onFail)onFail(err)})}
@@ -782,10 +782,16 @@ async function bootFirebase(){
     $("#acct").hidden=false;$("#acctMail").textContent=(u.email||"Googleアカウント")+" でログイン中";
     $("#syncNote").textContent="入力・編集・削除は、その場でクラウドに自動保存されます。保存ボタンはありません。電波がないときはスマホに保存され、つながったときに自動で同期されます。同じGoogleアカウントでログインすれば、スマホでもパソコンでも同じデータが見られます。このデータはあなた専用で、ほかの人には見えません。";
     const col=Fs.collection(fs,"users",u.uid,"docs");let n=0;
+    // Firestore cannot store arrays inside arrays: categories are saved as lists of objects
+    const encL=L=>(L||[]).map(x=>Object.assign({n:x[0],c:x[1]||""},x[2]?{i:x[2]}:{}));
+    const decL=L=>(L||[]).map(o=>o&&typeof o==="object"&&!Array.isArray(o)?(o.i?[o.n,o.c,o.i]:[o.n,o.c]):o);
+    const enc=(k,v)=>k==="cats"?{fmt:2,out:encL(v.out),in:encL(v.in)}:v;
+    const dec=(k,v)=>k==="cats"&&v&&v.fmt===2?{out:decL(v.out),in:decL(v.in)}:v;
+    const fail=e=>{setSync("err","保存失敗（端末には保存）");console.error(e)};
     attach({idle:()=>n===0,
       put:(k,v)=>{n++;if(navigator.onLine)setSync("saving","保存中");else offline();
-        Fs.setDoc(Fs.doc(col,k),v).then(()=>{if(--n===0)setSync("","保存済み")},e=>{n--;setSync("err","保存失敗（端末には保存）")})},
-      onSnapshot:(cb,er)=>Fs.onSnapshot(col,{includeMetadataChanges:true},cb,er)},
+        try{Fs.setDoc(Fs.doc(col,k),enc(k,v)).then(()=>{if(--n===0)setSync("","保存済み")},e=>{n--;fail(e)})}catch(e){n--;fail(e)}},
+      onSnapshot:(cb,er)=>Fs.onSnapshot(col,{includeMetadataChanges:true},s=>cb({metadata:s.metadata,docs:s.docs.map(d=>({id:d.id,data:()=>dec(d.id,d.data())}))}),er)},
       err=>{$("#syncNote").textContent="クラウドに接続できませんでした（"+((err&&err.code)||err)+"）。いまはこの端末にだけ保存しています。アプリを開き直すと再接続します。"})});
 }
 
