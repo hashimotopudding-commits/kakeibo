@@ -427,7 +427,9 @@ async function flush(k){const w=W[k];w.busy=true;setSync("saving","保存中");l
 const saveMonth=ym=>persist("m-"+ym);
 
 /* ---------- templates ---------- */
+const DAY1=["netflix890","googleone440","net980","sub1080"];// one-time: move these to the 1st (requested 2026-12-07)
 function applyTpls(){const now=new Date(),cy=ymOf(now),td=now.getDate(),changed=new Set();
+  let mg=false;for(const t of S.tpls)if(DAY1.includes(t.id)&&!t.d1){t.day=1;t.d1=1;mg=true}if(mg)persist("tpls");
   for(const t of S.tpls){if(!t.on||!t.from)continue;let m=t.from,n=0;
     while(m<=cy&&n++<60){if(t.freq!=="y"||+m.slice(5)===t.mon){const d=Math.min(t.day,daysIn(m));
       if(m<cy||d<=td){const id="t-"+t.id+"-"+m,M=month(m);
