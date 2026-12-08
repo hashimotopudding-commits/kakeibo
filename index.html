@@ -733,6 +733,16 @@ $("#file").onchange=async ev=>{const fl=ev.target.files[0];if(!fl)return;const m
     toast(r.n+"件を読み込みました")}catch(e){m.textContent="読み込めませんでした："+(e&&e.message||e)}
   ev.target.value="";render()};
 
+/* ---------- day change (app left open past midnight) ---------- */
+let lastToday=todayStr();
+function dayCheck(){const t=todayStr();if(t===lastToday)return;const old=lastToday,om=old.slice(0,7),nm=t.slice(0,7);lastToday=t;
+  if(!F.edit&&F.date===old)F.date=t;
+  if(cur===om&&(!selDay||selDay===old)){cur=nm;selDay=null}
+  if(R.ym===om)R.ym=nm;if(R.y===+old.slice(0,4))R.y=+t.slice(0,4);
+  if(ready)applyTpls();render()}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)dayCheck()});
+addEventListener("focus",dayCheck);setInterval(dayCheck,30000);
+
 /* ---------- boot ---------- */
 {const h=location.hash.slice(1);view=TITLES[h]?h:"input"}
 render();
