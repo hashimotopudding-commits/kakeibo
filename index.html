@@ -81,9 +81,11 @@ main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .calhead div{background:#3a3a3a;text-align:center;font-size:14px;font-weight:700;padding:2px 0}
 .calhead div:first-child{color:var(--sun)}.calhead div:last-child{color:var(--sat)}
 .cal{margin-top:2px}
-.day{height:66px;background:var(--cell);border:0;padding:4px 6px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;border-radius:0}
-.day .d{font-size:15px}
-.day .v{font-size:13px;color:var(--red);text-align:right;line-height:1.2}
+.day{min-height:68px;background:var(--cell);border:0;padding:4px 4px 4px 6px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:3px;border-radius:0;overflow:hidden}
+.day .d{font-size:15px;line-height:1.2}
+.day .vs{display:flex;flex-direction:column;align-items:flex-end;gap:2px;width:100%}
+.day .v{display:block;font-size:min(12.5px,3.3vw);color:var(--red);line-height:1.15;letter-spacing:-.02em;white-space:nowrap}
+.day .v.l{font-size:min(11px,2.85vw)}
 .day .v.in{color:var(--in)}
 .day.sun .d{color:var(--sun)}.day.sat .d{color:var(--sat)}
 .day.off{background:#0e0e0e}.day.off .d{opacity:.6}
@@ -519,7 +521,7 @@ function renderCal(){const[y,m]=cur.split("-").map(Number),dn=daysIn(cur),wd=new
   $("#cLabel").textContent=y+"年"+m+"月";$("#cRange").textContent="("+m+"月1日 - "+m+"月"+dn+"日)";
   const rows=Math.ceil((wd+dn)/7),td=todayStr();let h="";
   for(let k=0;k<rows*7;k++){const d=new Date(y,m-1,1-wd+k),s=ymd(d),inM=d.getMonth()===m-1,t=by[s],dw=d.getDay();
-    h+='<button class="day'+(inM?"":" off")+(dw===0?" sun":dw===6?" sat":"")+(s===td?" today":"")+(s===selDay?" sel":"")+'" data-d="'+s+'"><span class="d num">'+d.getDate()+"</span>"+(inM&&t?'<span class="num">'+(t.i?'<span class="v in">'+n0(t.i)+"</span><br>":"")+(t.o?'<span class="v">'+n0(t.o)+"</span>":"")+"</span>":"<span></span>")+"</button>"}
+    h+='<button class="day'+(inM?"":" off")+(dw===0?" sun":dw===6?" sat":"")+(s===td?" today":"")+(s===selDay?" sel":"")+'" data-d="'+s+'"><span class="d num">'+d.getDate()+"</span>"+(inM&&t?'<span class="vs num">'+(t.i?'<span class="v in'+(n0(t.i).length>6?" l":"")+'">'+n0(t.i)+"</span>":"")+(t.o?'<span class="v'+(n0(t.o).length>6?" l":"")+'">'+n0(t.o)+"</span>":"")+"</span>":"<span></span>")+"</button>"}
   $("#cal").innerHTML=h;
   const T=totalsOf(items);$("#cIn").innerHTML=yen(T.i);$("#cOut").innerHTML=yen(T.o);{const net=T.i-T.o,c=carryIn(cur),tot=c===null?net:c+net;
   $("#cBal").innerHTML=yen(tot);$("#cBal").className="num "+(tot<0?"o":"i");$("#cBalL").textContent=c===null?"合計":"繰越込み合計";
